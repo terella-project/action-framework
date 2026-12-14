@@ -1,21 +1,30 @@
 name: Dependabot auto-merge
 
-# pull_request_target (not pull_request): Dependabot PRs cannot read Actions
-# secrets on pull_request. Merges must use RELEASE_TOKEN — GITHUB_TOKEN merges
-# are attributed to github-actions[bot] and suppress push / pull_request_target
-# workflows, so Auto Tag never runs after Dependabot lands.
-on: pull_request_target
+# workflow_run (not pull_request_target): GitHub blocks pull_request_target on
+# public repos by default (enforced 2026-12-02). Dependabot PRs also cannot
+# read Actions secrets on pull_request. After Test succeeds, this job runs on
+# the default branch with secrets and enables auto-merge via RELEASE_TOKEN so
+# the merge is not attributed to github-actions[bot] (which would suppress
+# Auto Tag's push trigger).
+on:
+  workflow_run:
+    workflows: ["Test"]
+    types: [completed]
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
+  actions: read
 
 jobs:
   dependabot:
     runs-on: ubuntu-latest
-    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.login == 'dependabot[bot]'
     steps:
-      # Base branch only — never checkout the PR head on pull_request_target.
+      # Default branch only — never checkout the PR head from workflow_run.
       - uses: actions/checkout@v7
 
       - uses: oven-sh/setup-bun@v2
@@ -29,20 +38,9 @@ jobs:
         with:
           path: actions
 
-      - name: Dependabot metadata
-        id: metadata
-        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3
-        with:
-          github-token: ${{ secrets.RELEASE_TOKEN }}
-
       - name: Enable auto-merge for non-major updates
-        if: >-
-          steps.metadata.outputs.dependency-group != 'bun-major' &&
-          steps.metadata.outputs.update-type != 'version-update:semver-major'
         uses: ./actions/dependabot-auto-merge
         with:
-          dependency-group: ${{ steps.metadata.outputs.dependency-group }}
-          update-type: ${{ steps.metadata.outputs.update-type }}
-          pr-url: ${{ github.event.pull_request.html_url }}
+          head-sha: ${{ github.event.workflow_run.head_sha }}
         env:
           GH_TOKEN: ${{ secrets.RELEASE_TOKEN }}

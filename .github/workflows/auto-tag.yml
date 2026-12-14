@@ -9,11 +9,10 @@ on:
       - "package-lock.json"
       - "yarn.lock"
       - "pnpm-lock.yaml"
-  # Backup when a Dependabot PR is merged by a human / non-GITHUB_TOKEN actor.
-  # Dependabot auto-merge uses RELEASE_TOKEN so the push trigger above fires;
-  # GITHUB_TOKEN merges suppress both push and pull_request_target runs.
-  pull_request_target:
-    types: [closed]
+  # Dependabot auto-merge uses RELEASE_TOKEN so the push trigger above fires.
+  # Do not use pull_request_target: GitHub blocks it on public repos by default
+  # (enforced 2026-12-02). GITHUB_TOKEN merges still suppress push; keep merges
+  # on RELEASE_TOKEN (or a human) so this workflow runs.
   workflow_dispatch:
     inputs:
       bump:
@@ -36,10 +35,7 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' &&
-       !startsWith(github.event.head_commit.message, 'chore(release):')) ||
-      (github.event_name == 'pull_request_target' &&
-       github.event.pull_request.merged == true &&
-       github.event.pull_request.user.login == 'dependabot[bot]')
+       !startsWith(github.event.head_commit.message, 'chore(release):'))
     steps:
       - name: Checkout
         uses: actions/checkout@v7
